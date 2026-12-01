@@ -339,8 +339,17 @@ def get_doc_permissions(doctype: str, docname: str | int):
 	:param doctype: DocType of the document to be evaluated
 	:param docname: `name` of the document to be evaluated
 	"""
-	doc = frappe.get_lazy_doc(doctype, docname)
-	return {"permissions": frappe.permissions.get_doc_permissions(doc)}
+	try:
+		doc = frappe.get_lazy_doc(doctype, docname)
+	except frappe.DoesNotExistError:
+		return {"permissions": {}}
+
+	permissions = frappe.permissions.get_doc_permissions(doc)
+	if not permissions.get("read"):
+		# same answer for missing and unreadable documents
+		return {"permissions": {}}
+
+	return {"permissions": permissions}
 
 
 @frappe.whitelist()
@@ -439,8 +448,9 @@ def validate_link_and_fetch(
 	meta = frappe.get_meta(doctype)
 	fields_to_fetch = frappe.parse_json(fields_to_fetch)
 
-	# only cache is no fields to fetch and request is GET
-	can_cache = not fields_to_fetch and frappe.request.method == "GET"
+	# Only cache plain GET requests. Direct Python calls do not have a request object.
+	request = getattr(frappe.local, "request", None)
+	can_cache = bool(not fields_to_fetch and request and request.method == "GET")
 
 	# Use search_widget to validate - ensures filters/custom queries are respected
 	# in addition to standard permission checks

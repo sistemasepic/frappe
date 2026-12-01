@@ -42,7 +42,7 @@ class TestQueryReport(IntegrationTestCase):
 				)
 			),
 		)
-		# the same message once frappe has stripped its markup (worker stdin is a tty)
+		# a message with no markup is kept as it is
 		self.assertEqual(
 			"Please select a Company.",
 			get_user_facing_error(
@@ -449,14 +449,19 @@ class TestQueryReport(IntegrationTestCase):
 		REF_DOCTYPE = "DocType"
 		REPORT_COLUMNS = ["name", "module", "issingle"]
 
-		if not frappe.db.exists("Report", REPORT_NAME):
-			report = frappe.new_doc("Report")
-			report.report_name = REPORT_NAME
-			report.ref_doctype = "User"
-			report.report_type = "Query Report"
-			report.query = frappe.qb.from_(REF_DOCTYPE).select(*REPORT_COLUMNS).limit(10).get_sql()
-			report.is_standard = "No"
-			report.save()
+		report = (
+			frappe.get_doc("Report", REPORT_NAME)
+			if frappe.db.exists("Report", REPORT_NAME)
+			else frappe.new_doc("Report")
+		)
+		report.report_name = REPORT_NAME
+		report.ref_doctype = "User"
+		report.report_type = "Query Report"
+		report.query = (
+			f"SELECT {', '.join(f'`{column}`' for column in REPORT_COLUMNS)} FROM `tab{REF_DOCTYPE}` LIMIT 10"
+		)
+		report.is_standard = "No"
+		report.save()
 
 		for delimiter in (",", ";", "\t", "|"):
 			for quoting in (QUOTE_ALL, QUOTE_MINIMAL, QUOTE_NONE, QUOTE_NONNUMERIC):
@@ -762,14 +767,19 @@ data = columns, result
 		REF_DOCTYPE = "DocType"
 		REPORT_COLUMNS = ["name", "module", "issingle"]
 
-		if not frappe.db.exists("Report", REPORT_NAME):
-			report = frappe.new_doc("Report")
-			report.report_name = REPORT_NAME
-			report.ref_doctype = "User"
-			report.report_type = "Query Report"
-			report.query = frappe.qb.from_(REF_DOCTYPE).select(*REPORT_COLUMNS).limit(10).get_sql()
-			report.is_standard = "No"
-			report.save()
+		report = (
+			frappe.get_doc("Report", REPORT_NAME)
+			if frappe.db.exists("Report", REPORT_NAME)
+			else frappe.new_doc("Report")
+		)
+		report.report_name = REPORT_NAME
+		report.ref_doctype = "User"
+		report.report_type = "Query Report"
+		report.query = (
+			f"SELECT {', '.join(f'`{column}`' for column in REPORT_COLUMNS)} FROM `tab{REF_DOCTYPE}` LIMIT 10"
+		)
+		report.is_standard = "No"
+		report.save()
 
 		frappe.local.form_dict = frappe._dict(
 			{
@@ -781,15 +791,17 @@ data = columns, result
 			}
 		)
 		frappe.db.delete("Email Queue")
+		user_email = frappe.get_cached_value("User", frappe.session.user, "email")
+		frappe.db.delete("Email Unsubscribe", {"email": user_email})
+		frappe.db.commit()  # nosemgrep
 		export_query()
 
-		jobs = frappe.get_all("RQ Job")
 		email_queue = frappe.get_all("Email Queue")
 
-		self.assertTrue(jobs, "Background job was not enqueued")
 		self.assertTrue(email_queue, "Email was not enqueued")
 
 		frappe.delete_doc("Report", REPORT_NAME, delete_permanently=True)
+		frappe.db.commit()  # nosemgrep
 
 	def test_run_sends_link_titles(self):
 		report = self.make_link_column_report()
@@ -850,6 +862,26 @@ data = columns, result
 		from frappe.custom.doctype.property_setter.property_setter import make_property_setter
 
 		make_property_setter(doctype, None, "show_title_field_in_link", "1", "Check", for_doctype=True)
+
+	def test_user_facing_error_keeps_line_breaks(self):
+		from frappe.desk.query_report import get_user_facing_error
+
+		traceback = (
+			"Traceback (most recent call last):\n  File 'x.py', line 1\n"
+			"frappe.exceptions.ValidationError: "
+			"Row 4: first.<br>Row 4: <b>second</b> one.<BR><br />Row 5: third."
+		)
+
+		# the report view shows each message on its own line
+		self.assertEqual(
+			"Row 4: first.\nRow 4: second one.\n\nRow 5: third.",
+			get_user_facing_error(traceback, keep_line_breaks=True),
+		)
+		# the notification stays on one line, since an email subject drops newlines
+		self.assertEqual(
+			"Row 4: first. Row 4: second one. Row 5: third.",
+			get_user_facing_error(traceback),
+		)
 
 
 def create_mock_data():

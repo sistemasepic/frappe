@@ -179,6 +179,7 @@ def install_db(
 	frappe.db.create_auth_table()
 	frappe.db.create_global_search_table()
 	frappe.db.create_user_settings_table()
+	frappe.db.create_sequence_table()
 
 	frappe.flags.in_install_db = False
 
@@ -366,24 +367,32 @@ def install_app(name, verbose=False, set_as_patched=True, force=False):
 
 	add_to_installed_apps(name)
 
-	frappe.get_doc("Portal Settings", "Portal Settings").sync_menu()
+	try:
+		frappe.get_doc("Portal Settings", "Portal Settings").sync_menu()
 
-	if set_as_patched:
-		set_all_patches_as_completed(name)
+		for after_install in app_hooks.after_install or []:
+			frappe.get_attr(after_install)()
 
-	for after_install in app_hooks.after_install or []:
-		frappe.get_attr(after_install)()
+		if set_as_patched:
+			set_all_patches_as_completed(name)
 
-	for fn in frappe.get_hooks("after_app_install"):
-		frappe.get_attr(fn)(name)
+		for fn in frappe.get_hooks("after_app_install"):
+			frappe.get_attr(fn)(name)
 
-	sync_jobs()
-	sync_fixtures(name)
-	sync_customizations(name)
-	sync_dashboards(name)
+		sync_jobs()
+		sync_fixtures(name)
+		sync_customizations(name)
+		sync_dashboards(name)
 
-	for after_sync in app_hooks.after_sync or []:
-		frappe.get_attr(after_sync)()  #
+		for after_sync in app_hooks.after_sync or []:
+			frappe.get_attr(after_sync)()
+
+	except Exception:
+		frappe.db.rollback()
+		if name not in installed_apps:
+			remove_from_installed_apps(name)
+		frappe.flags.in_install = False
+		raise
 
 	frappe.clear_cache()
 	frappe.client_cache.erase_persistent_caches()
@@ -412,6 +421,7 @@ def remove_from_installed_apps(app_name):
 			"DefaultValue", {"defkey": "installed_apps"}, "defvalue", json.dumps(installed_apps)
 		)
 		_clear_cache("__global")
+		frappe.client_cache.delete_value("app_hooks")
 		frappe.local.doc_events_hooks = None
 		frappe.get_single("Installed Applications").update_versions()
 		frappe.db.commit()
@@ -587,8 +597,10 @@ def set_all_patches_as_completed(app):
 	from frappe.modules.patch_handler import get_patches_from_app
 
 	patches = get_patches_from_app(app)
+	already_logged = set(frappe.get_all("Patch Log", filters={"patch": ("in", patches)}, pluck="patch"))
 	for patch in patches:
-		frappe.get_doc({"doctype": "Patch Log", "patch": patch}).insert(ignore_permissions=True)
+		if patch not in already_logged:
+			frappe.get_doc({"doctype": "Patch Log", "patch": patch}).insert(ignore_permissions=True)
 	frappe.db.commit()
 
 
@@ -720,8 +732,11 @@ def _update_config_file(key: str, value, config_file: str):
 	else:
 		site_config[key] = value
 
-	with open(config_file, "w") as f:
+	temp_file = f"{config_file}.{os.getpid()}.tmp"
+	with open(temp_file, "w") as f:  # nosemgrep
 		f.write(json.dumps(site_config, indent=1, sort_keys=True))
+	shutil.copymode(config_file, temp_file)
+	os.replace(temp_file, config_file)
 
 	if hasattr(frappe.local, "conf"):
 		frappe.local.conf[key] = value
@@ -768,6 +783,8 @@ def make_site_dirs():
 def add_module_defs(app, ignore_if_duplicate=False):
 	modules = frappe.get_module_list(app)
 	for module in modules:
+		if frappe.db.exists("Module Def", {"name": module, "app_name": app, "custom": 0}):
+			continue
 		rename_conflicting_custom_module(module, app)
 
 		d = frappe.new_doc("Module Def")

@@ -69,6 +69,8 @@ frappe.views.ImageView = class ImageView extends frappe.views.ListView {
 		`);
 
 		this.render_count();
+		this.prune_checked_docnames();
+		this.set_rows_as_checked();
 	}
 
 	item_details_html(item) {
@@ -209,8 +211,7 @@ frappe.views.GalleryView = class GalleryView {
 		var me = this;
 
 		if (_items) {
-			// passed when more button clicked
-			this.items = this.items.concat(_items);
+			this.items = _items;
 			this.images_map = _images_map;
 		}
 
