@@ -246,7 +246,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 					valid_fields.includes(f[1]) ||
 					(table_doctypes.includes(f[0]) && frappe.meta.has_field(f[0], f[1]))
 			)
-			.uniqBy((f) => `${f[0]}.${f[1]}`);
+			.uniqBy(JSON.stringify);
 	}
 
 	setup_page() {
@@ -2060,6 +2060,12 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 				_value = _value * out_of_ratings;
 			}
 
+			const title_value = strip_html_required
+				? frappe.utils.escape_html(frappe.utils.html2text(cstr(value_display)))
+				: typeof value_display === "string"
+				? _value
+				: frappe.utils.escape_html(_value);
+
 			let masked_fields = frappe.get_meta(this.doctype).masked_fields || [];
 			let is_masked = masked_fields.includes(df.fieldname);
 
@@ -2075,11 +2081,11 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 			} else if (df.fieldtype === "Select") {
 				html = _value
 					? frappe.ui.badge.html({
-							label: __(_value),
-							theme: frappe.utils.guess_colour(_value),
+							label: __(value_display),
+							theme: frappe.utils.guess_colour(value_display),
 							css_class: `${filterable} ellipsis`.trim(),
 							attrs: {
-								"data-filter": `${escaped_fieldname},=,${escaped_value}`,
+								"data-filter": `${fieldname},=,${cstr(value)}`,
 							},
 					  })
 					: "";
@@ -2094,7 +2100,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 				</span>`;
 			} else if (df.fieldtype === "Percent") {
 				return `<div style="width: 100%;"
-					title="${__(label)}: ${frappe.utils.escape_html(_value)}">
+					title="${__(label)}: ${title_value}">
 					${format()}
 				</div>`;
 			} else {
@@ -2105,7 +2111,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 			}
 
 			return `<span class="ellipsis"
-				title="${__(label)}: ${frappe.utils.escape_html(_value)}">
+				title="${__(label)}: ${title_value}">
 				${html}
 			</span>`;
 		};
@@ -2285,7 +2291,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 					label: fullname,
 					image,
 					css_class: "filterable",
-					attrs: { "data-filter": `_assign,like,%${user}%` },
+					attrs: { "data-filter": `_assign,=,${user}` },
 				};
 			});
 			assigned_to = `<div class="list-assignments d-flex align-items-center">
@@ -2950,12 +2956,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 			$this.toggleClass("liked");
 
 			if ($this.hasClass("liked")) {
-				this.filter_area.add(
-					this.doctype,
-					"_liked_by",
-					"like",
-					"%" + frappe.session.user + "%"
-				);
+				this.filter_area.add(this.doctype, "_liked_by", "=", frappe.session.user);
 			} else {
 				this.filter_area.remove("_liked_by");
 			}
@@ -3055,6 +3056,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 				// let's remove it manually
 				this.data = this.data.filter((d) => !names.includes(d.name));
 				this.remove_list_items(names);
+				this.render_count();
 				return;
 			}
 
@@ -3093,6 +3095,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 			}
 			this.toggle_result_area();
 			this.render_list();
+			this.render_count();
 		});
 	}
 
@@ -3368,7 +3371,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 				fieldname: "tags",
 			},
 		];
-		fields = fields.concat(default_fields_dict);
+		if (!this.meta.is_virtual) fields = fields.concat(default_fields_dict);
 
 		group_by_fields.push({
 			label: __(this.doctype),
@@ -3980,9 +3983,6 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 					});
 				} else if (Array.isArray(value)) {
 					filters.push([doctype, field, value[0], value[1]]);
-				} else if (["_assign", "_liked_by"].includes(field)) {
-					// stored as a JSON array, so an exact match can never hit
-					filters.push([doctype, field, "like", `%${value}%`]);
 				} else {
 					filters.push([doctype, field, "=", value]);
 				}

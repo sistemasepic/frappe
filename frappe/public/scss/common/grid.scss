@@ -304,13 +304,20 @@
 .grid-row > .row {
 	.col:last-child {
 		border-right: none;
+		min-width: 0;
+	}
+
+	.col:last-child:not(.grid-data-last) {
+		display: flex;
+		justify-content: center;
+		align-items: center;
+	}
+
+	.col:last-child.grid-right-static-col {
 		flex: 0 0 34px;
 		width: 34px;
 		min-width: 34px;
 		max-width: 34px;
-		display: flex;
-		justify-content: center;
-		align-items: center;
 	}
 
 	.col {

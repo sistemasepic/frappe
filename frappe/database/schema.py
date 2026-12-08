@@ -13,6 +13,7 @@ VARCHAR_CAST_PATTERN = re.compile(r"varchar\(([\d]+)\)")
 CONFIGURABLE_DECIMAL_TYPES = ("Currency", "Float", "Percent")
 DEFAULT_DECIMAL_LENGTH = 21
 DEFAULT_DECIMAL_PRECISION = 9
+MAX_DECIMAL_LENGTH = 65
 
 
 class InvalidColumnName(frappe.ValidationError):
@@ -462,6 +463,9 @@ def get_definition(fieldtype, precision=None, length=None, *, options=None, duck
 			width = length if length else DEFAULT_DECIMAL_LENGTH
 			precision_is_set = precision not in (None, "")
 			precision = precision if precision_is_set else DEFAULT_DECIMAL_PRECISION
+			if not length:
+				# precision alone is a display setting, so it must not drop stored decimals
+				precision = max(cint(precision), DEFAULT_DECIMAL_PRECISION)
 			if cint(precision) > cint(width):
 				precision = width
 			size = f"{cint(width)},{cint(precision)}"

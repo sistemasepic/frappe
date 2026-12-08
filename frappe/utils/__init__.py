@@ -86,7 +86,7 @@ def get_email_address(user=None):
 	if not user:
 		user = frappe.session.user
 
-	return frappe.db.get_value("User", user, "email")
+	return frappe.get_cached_value("User", user, "email")
 
 
 def get_user_display_id(user: str | None = None) -> str:
@@ -162,14 +162,15 @@ def get_formatted_email(user, mail=None):
 
 
 def get_mail_sender(user: str | None = None) -> str | None:
-	"""Return the From address for mail a user (by default, the session user) sends, as
-	`John Doe <johndoe@example.com>`.
+	"""Return the sender to pass to `frappe.sendmail` or `frappe.core.doctype.communication.email.make`
+	for mail a user (by default, the session user) sends: `John Doe <johndoe@example.com>`, or the ID for
+	Administrator and Guest, which both resolve themselves.
 
-	None for Administrator and Guest, so that the mail goes from the default outgoing email account.
+	Not an address to store: use `get_email_address` for that.
 	"""
 	user = user or frappe.session.user
 	if user in frappe.STANDARD_USERS:
-		return None
+		return user
 
 	return get_formatted_email(user) or None
 
@@ -663,7 +664,7 @@ def get_disk_usage():
 	files_path = get_files_path()
 	if not os.path.exists(files_path):
 		return 0
-	_err, out = execute_in_shell(f"du -hsm {files_path}")
+	_err, out = execute_in_shell(["du", "-hsm", files_path])
 	return cint(out.split("\n")[-2].split("\t")[0])
 
 
@@ -1083,13 +1084,13 @@ def get_bench_relative_path(file_path):
 	else:
 		base_path = "."
 
-	file_path = os.path.join(base_path, file_path)
+	full_path = os.path.join(base_path, file_path)
 
-	if not os.path.exists(file_path):
-		print(f"Invalid path {file_path[3:]}")
+	if not os.path.exists(full_path):
+		print(f"Invalid path {file_path}")
 		sys.exit(1)
 
-	return os.path.abspath(file_path)
+	return os.path.abspath(full_path)
 
 
 def groupby_metric(iterable: dict[str, list], key: str):

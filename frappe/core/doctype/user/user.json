@@ -61,7 +61,6 @@
   "show_my_space",
   "dock_mode",
   "list_settings_section",
-  "list_sidebar",
   "bulk_actions",
   "view_switcher",
   "form_settings_section",
@@ -151,7 +150,8 @@
    "oldfieldname": "email",
    "oldfieldtype": "Data",
    "options": "Email",
-   "reqd": 1
+   "reqd": 1,
+   "unique": 1
   },
   {
    "fieldname": "first_name",
@@ -832,12 +832,6 @@
   },
   {
    "default": "1",
-   "fieldname": "list_sidebar",
-   "fieldtype": "Check",
-   "label": "Sidebar"
-  },
-  {
-   "default": "1",
    "fieldname": "bulk_actions",
    "fieldtype": "Check",
    "label": "Bulk Actions"
@@ -931,6 +925,7 @@
  "icon": "user-round",
  "idx": 413,
  "image_field": "user_image",
+ "link_display_mode": "Search",
  "links": [
   {
    "group": "Profile",
@@ -979,7 +974,7 @@
   }
  ],
  "make_attachments_public": 1,
- "modified": "2026-11-10 08:03:08.052229",
+ "modified": "2026-12-01 16:00:00.000000",
  "modified_by": "Administrator",
  "module": "Core",
  "name": "User",

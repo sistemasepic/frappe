@@ -265,6 +265,37 @@ test("dialog starts with effective personal widths without changing the list col
 	assert.match(html, /value="275"/);
 });
 
+test("dialog distinguishes repeated labels without removing the Tag column", () => {
+	const ui = load_ui();
+	let html;
+	const dialog = Object.assign(Object.create(ui.context.ListSettings.prototype), {
+		doctype: ui.list.doctype,
+		listview: ui.list,
+		max_number_of_fields: 50,
+		fields: [
+			{ fieldname: "name", label: "ID" },
+			{ fieldname: "observacao", label: "Description", width: 772 },
+			{ fieldname: "desfiltrolistaprodutos", label: "Description", width: 591 },
+		],
+		dialog: {
+			get_field: () => ({
+				$wrapper: [{ getElementsByClassName: () => [{}] }],
+				html: (value) => (html = value),
+			}),
+		},
+	});
+
+	dialog.setup_fields();
+	assert.match(html, /Description \(observacao\)/);
+	assert.match(html, /Description \(desfiltrolistaprodutos\)/);
+	assert.match(html, /value="772"/);
+	assert.match(html, /value="591"/);
+	assert.equal(
+		ui.list.columns.some((col) => col.type === "Tag"),
+		true
+	);
+});
+
 test("saving dialog widths updates personal overrides, including blank and legacy Status", async () => {
 	const ui = load_ui({
 		List: { column_widths: { name: "220px", status_indicator: "180px", other: "190px" } },
