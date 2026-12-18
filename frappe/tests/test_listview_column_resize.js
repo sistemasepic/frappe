@@ -426,6 +426,26 @@ test("resize uses the native handle and is disabled for mobile or disabled scrol
 	assert.equal(ui.list.is_column_resizable(ui.list.columns[2]), false);
 });
 
+test("header sorts real fields but never the synthetic Status column, before or after resize", () => {
+	const ui = load_ui();
+	ui.list.columns[1].df = { fieldname: "_user_tags" };
+	ui.list.columns.push({
+		type: "Field",
+		df: { fieldname: "status", label: "Workflow Status" },
+	});
+
+	for (const status_df of [undefined, { fieldname: "status_field", width: 200 }]) {
+		ui.list.columns[2].df = status_df;
+		const header = ui.list.get_header_html();
+		const sortable = Array.from(header.matchAll(/data-sort-by="([^"]+)"/g), (m) => m[1]);
+		assert.deepEqual(sortable, ["name", "observacao", "desfiltrolistaprodutos", "status"]);
+		assert.match(header, /data-fieldname="status_field" data-resizable="true"/);
+		assert.match(header, /<span >Status<\/span>/);
+		assert.doesNotMatch(header, /data-sort-by="status_field"/);
+		assert.doesNotMatch(header, /data-sort-by="_user_tags"/);
+	}
+});
+
 test("mouse drag uses the native handle, supports RTL and persists on mouseup", async () => {
 	for (const rtl of [false, true]) {
 		const ui = load_ui();
