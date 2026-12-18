@@ -772,11 +772,14 @@ class Engine:
 		_is_text_operator = _operator.casefold() in ("like", "ilike", "not like")
 		_is_text_comparison = _operator.casefold() in ("=", "!=") and isinstance(_value, str)
 		if _is_text_operator or _is_text_comparison:
-			_field = self._cast_name_if_required(
+			cast_field = self._cast_name_if_required(
 				_field,
 				field_reference=field if isinstance(field, str) else None,
 				doctype=doctype,
 			)
+			if comparison_field is _field:
+				comparison_field = cast_field
+			_field = cast_field
 
 		if _value is None and isinstance(_field, Field):
 			if operator_fn == builtin_operator.ne:

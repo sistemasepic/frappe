@@ -456,8 +456,9 @@ class TestSearch(IntegrationTestCase):
 
 	@run_only_if(db_type_is.POSTGRES)
 	def test_search_link_autoincrement_name(self):
-		"""RF-Q01: search_link() on an autoincrement doctype must not raise a type-mismatch
-		error ('strpos(bigint, unknown)') in PostgreSQL."""
+		"""Search and validate numeric names as text without failing on PostgreSQL."""
+		from frappe.client import validate_link_and_fetch
+
 		doctype = "test_search_autoinc"
 
 		if frappe.db.exists("DocType", doctype):
@@ -467,20 +468,54 @@ class TestSearch(IntegrationTestCase):
 			and frappe.delete_doc("DocType", doctype, force=True, ignore_missing=True)
 		)
 
-		new_doctype(doctype, autoname="autoincrement").insert(ignore_permissions=True)
-		for _ in range(2):
-			frappe.get_doc({"doctype": doctype}).insert(ignore_permissions=True)
+		new_doctype(
+			doctype,
+			autoname="autoincrement",
+			title_field="title",
+			show_title_field_in_link=1,
+			fields=[
+				{"fieldname": "title", "fieldtype": "Data", "label": "Title"},
+				{"fieldname": "enabled", "fieldtype": "Check", "label": "Enabled", "default": "1"},
+				{"fieldname": "days", "fieldtype": "Int", "label": "Days"},
+			],
+		).insert(ignore_permissions=True)
+		for title, days, enabled in (("Payment terms", 24, 1), ("Disabled terms", 48, 0)):
+			doc = frappe.get_doc(
+				{"doctype": doctype, "title": title, "days": days, "enabled": enabled}
+			).insert(ignore_permissions=True)
+			if enabled:
+				active = doc
+			else:
+				disabled = doc
 
 		results = search_link(
 			doctype=doctype,
 			txt="",
 			query=None,
-			filters=None,
+			filters={"name": ["in", [active.name, disabled.name]]},
 			page_length=10,
 			searchfield="name",
 		)
 
-		self.assertIsInstance(results, list, "search_link must return a list")
+		self.assertEqual([row["value"] for row in results], [active.name])
+		for txt in (str(active.name), "Payment"):
+			results = search_link(
+				doctype=doctype,
+				txt=txt,
+				filters={"name": ["in", [active.name, disabled.name]]},
+				searchfield="name",
+			)
+			self.assertEqual([row["value"] for row in results], [active.name])
+			self.assertEqual(results[0]["label"], "Payment terms")
+
+		self.assertEqual(
+			validate_link_and_fetch(
+				doctype, str(active.name), fields_to_fetch=["days"]
+			),
+			{"name": active.name, "days": 24},
+		)
+		self.assertEqual(validate_link_and_fetch(doctype, str(disabled.name)), {})
+		self.assertEqual(validate_link_and_fetch(doctype, "not-a-number"), {})
 
 	def test_relevance_skipped_without_txt(self):
 		"""`_relevance` is a constant when txt is empty, so it must not be selected or sorted on."""

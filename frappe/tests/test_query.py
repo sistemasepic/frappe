@@ -2492,6 +2492,18 @@ class TestQuery(IntegrationTestCase):
 		not_like_sql = sql_lower(frappe.qb.get_query(doctype, filters={"name": ["not like", "%9%"]}))
 		self.assertIn("cast(", not_like_sql, "NOT LIKE should cast name for autoincrement")
 
+		# List filters are used by Link search (including exact name validation and OR text matches).
+		list_sql = sql_lower(
+			frappe.qb.get_query(
+				doctype,
+				filters=[[doctype, "name", "=", "1"]],
+				or_filters=[[doctype, "name", "like", "%1%"]],
+				db_query_compat=True,
+			)
+		)
+		self.assertIn('cast("name" as varchar)=', list_sql)
+		self.assertIn('cast("name" as varchar) ilike', list_sql)
+
 		# RF-Q05: Numeric equality → no CAST
 		eq_num_sql = sql_lower(frappe.qb.get_query(doctype, filters={"name": 1}))
 		self.assertNotIn("cast(", eq_num_sql, "Numeric comparison must NOT cast name")
